@@ -1,0 +1,17 @@
+name = "contacts-app"              # change if you like
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[assets]
+directory = "./public"
+
+[vars]
+ADMIN_USERNAME = "admin"           # change this
+
+[[d1_databases]]
+binding = "DB"                     # keep as is
+database_name = "contacts-db"
+database_id = "PASTE-YOUR-DATABASE-ID-HERE"   # change this
+
+# Password is a secret, not stored here:
+#   npx wrangler secret put ADMIN_PASSWORD

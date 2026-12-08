@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contacts admin</title>
+<style>
+  :root { color-scheme: light dark; --bg:#eef2f1; --card:#fff; --ink:#132a2a; --line:#c5d3d0; --accent:#0f6b63; --danger:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1b1b; --card:#172727; --ink:#e4efed; --line:#2f4646; --accent:#2a8f84; --danger:#ff8a80; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:24px 16px; }
+  header { display:flex; justify-content:space-between; align-items:center; }
+  form { display:grid; gap:8px; background:var(--card); padding:16px; border-radius:10px; margin-bottom:16px; }
+  input, button { font:inherit; padding:10px 12px; border-radius:6px; border:1px solid var(--line); }
+  input { width:100%; background:transparent; color:inherit; }
+  button { background:var(--accent); border-color:var(--accent); color:#fff; cursor:pointer; }
+  button.plain { background:transparent; color:inherit; border-color:var(--line); }
+  button.del { background:transparent; border:0; color:var(--danger); }
+  ul { list-style:none; padding:0; }
+  li { display:flex; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+  #msg { color:var(--danger); min-height:1.5em; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Contacts</h1>
+    <button id="logout" class="plain" hidden>Log out</button>
+  </header>
+  <p id="msg" role="alert"></p>
+
+  <form id="login" hidden>
+    <input name="username" placeholder="Username" autocomplete="username" required>
+    <input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button>Log in</button>
+  </form>
+
+  <section id="app" hidden>
+    <form id="add">
+      <input name="name" placeholder="Name" maxlength="100" required>
+      <input name="phone" type="tel" placeholder="Phone" maxlength="40">
+      <input name="email" type="email" placeholder="Email" maxlength="150">
+      <button>Add contact</button>
+    </form>
+    <input id="search" type="search" placeholder="Search contacts">
+    <ul id="list"></ul>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let contacts = [];
+
+function show(loggedIn) {
+  $("login").hidden = loggedIn;
+  $("app").hidden = $("logout").hidden = !loggedIn;
+}
+
+async function api(path, method = "GET", body) {
+  const res = await fetch("/api/" + path, {
+    method,
+    headers: body && { "Content-Type": "application/json" },
+    body: body && JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401) show(false);
+    throw new Error(data.error || "Request failed.");
+  }
+  return data;
+}
+
+async function run(task) {
+  $("msg").textContent = "";
+  try { await task(); } catch (e) { $("msg").textContent = e.message; }
+}
+
+function render() {
+  const q = $("search").value.toLowerCase();
+  const found = contacts.filter((c) => `${c.name} ${c.phone} ${c.email}`.toLowerCase().includes(q));
+  $("list").replaceChildren(...found.map((c) => {
+    const li = document.createElement("li");
+    const info = document.createElement("div");
+    const name = document.createElement("strong");
+    const detail = document.createElement("div");
+    const del = document.createElement("button");
+    name.textContent = c.name;
+    detail.textContent = [c.phone, c.email].filter(Boolean).join(", ");
+    del.textContent = "Delete";
+    del.className = "del";
+    del.onclick = () => confirm(`Delete ${c.name}?`) &&
+      run(async () => { await api("contacts/" + c.id, "DELETE"); await load(); });
+    info.append(name, detail);
+    li.append(info, del);
+    return li;
+  }));
+  if (!found.length) $("list").textContent = q ? "No matches." : "No contacts yet. Add one above.";
+}
+
+async function load() {
+  contacts = await api("contacts");
+  show(true);
+  render();
+}
+
+function onSubmit(id, handler) {
+  $(id).onsubmit = (e) => {
+    e.preventDefault();
+    const form = e.target, button = form.querySelector("button");
+    button.disabled = true;
+    run(async () => {
+      await handler(Object.fromEntries(new FormData(form)));
+      form.reset();
+    }).finally(() => button.disabled = false);
+  };
+}
+
+onSubmit("login", async (data) => { await api("login", "POST", data); await load(); });
+onSubmit("add", async (data) => { await api("contacts", "POST", data); await load(); });
+$("search").oninput = render;
+$("logout").onclick = () => run(async () => {
+  await api("logout", "POST");
+  contacts = [];
+  $("list").replaceChildren();
+  show(false);
+});
+
+load().catch(() => show(false));
+</script>
+</body>
+</html>
